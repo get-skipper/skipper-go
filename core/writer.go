@@ -19,7 +19,7 @@ type SheetsWriter struct {
 
 // NewSheetsWriter creates a new SheetsWriter.
 func NewSheetsWriter(config SkipperConfig) *SheetsWriter {
-	return &SheetsWriter{config: config, client: NewSheetsClient(config)}
+	return &SheetsWriter{config: config, client: &SheetsClient{config: config, writable: true}}
 }
 
 // Sync reconciles the primary sheet with discoveredIDs:
