@@ -50,7 +50,7 @@ func (r *SkipperResolver) Initialize(ctx context.Context) error {
 	if err != nil {
 		// API unavailable — try the on-disk TTL cache first.
 		if ttl := CacheTTL(); ttl > 0 {
-			if data, cerr := LoadDiskCache(ttl); cerr == nil {
+			if data, cerr := LoadDiskCache(r.config.CacheKey(), ttl); cerr == nil {
 				restored, rerr := FromMarshaledCache(data)
 				if rerr == nil {
 					r.cache = restored.cache
@@ -80,7 +80,7 @@ func (r *SkipperResolver) Initialize(ctx context.Context) error {
 	if ttl := CacheTTL(); ttl > 0 {
 		data, merr := r.MarshalCache()
 		if merr == nil {
-			if werr := WriteDiskCache(data); werr != nil {
+			if werr := WriteDiskCache(r.config.CacheKey(), data); werr != nil {
 				Warn(fmt.Sprintf("could not write disk cache: %v", werr))
 			} else {
 				Logf("wrote disk cache to %s (TTL %s)", DiskCacheFile, ttl)

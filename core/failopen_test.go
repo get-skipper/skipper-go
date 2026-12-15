@@ -139,6 +139,28 @@ func TestInitialize_UsesDiskCacheWhenAPIFails(t *testing.T) {
 	}
 }
 
+func TestInitialize_IgnoresDiskCacheOfAnotherSheet(t *testing.T) {
+	dir := t.TempDir()
+	origFile := DiskCacheFile
+	DiskCacheFile = dir + "/.skipper-cache.json"
+	t.Cleanup(func() { DiskCacheFile = origFile })
+
+	t.Setenv("SKIPPER_CACHE_TTL", "300")
+	t.Setenv("SKIPPER_FAIL_OPEN", "false")
+
+	r1 := NewResolverWithFetch(fetchEmpty)
+	r1.config = SkipperConfig{SpreadsheetID: "id", SheetName: "A"}
+	if err := r1.Initialize(context.Background()); err != nil {
+		t.Fatalf("first Initialize: %v", err)
+	}
+
+	r2 := NewResolverWithFetch(fetchError)
+	r2.config = SkipperConfig{SpreadsheetID: "id", SheetName: "B"}
+	if err := r2.Initialize(context.Background()); err == nil {
+		t.Error("cache for sheet A must not be used for sheet B (expected hard failure)")
+	}
+}
+
 func TestInitialize_IgnoresExpiredDiskCache(t *testing.T) {
 	dir := t.TempDir()
 	origFile := DiskCacheFile
