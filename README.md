@@ -212,7 +212,7 @@ var _ = Describe("Auth", func() {
 | `read-only` (default) | — | Fetch spreadsheet, skip disabled tests |
 | `sync` | `SKIPPER_MODE=sync` | Same as above, then reconcile spreadsheet with discovered tests |
 
-In sync mode, new tests are added to the spreadsheet. Deletion of orphaned rows requires `SKIPPER_SYNC_ALLOW_DELETE=true`.
+In sync mode, new tests are added to the spreadsheet. Deletion of orphaned rows requires `SKIPPER_SYNC_ALLOW_DELETE=true`. Run `sync` from a single job: parallel jobs (matrix shards) can still race on the sheet, although Skipper re-reads it right before writing.
 
 ---
 

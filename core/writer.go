@@ -12,8 +12,9 @@ import (
 
 // SheetsWriter reconciles a Google Spreadsheet with a set of discovered test IDs.
 type SheetsWriter struct {
-	config SkipperConfig
-	client *SheetsClient
+	config  SkipperConfig
+	client  *SheetsClient
+	fetchFn func(ctx context.Context) (*FetchAllResult, error) // nil in production; injected in tests
 }
 
 // NewSheetsWriter creates a new SheetsWriter.
@@ -24,66 +25,30 @@ func NewSheetsWriter(config SkipperConfig) *SheetsWriter {
 // Sync reconciles the primary sheet with discoveredIDs:
 //   - Rows whose test ID is no longer discovered are deleted.
 //   - Newly discovered test IDs are appended with an empty disabledUntil.
+//
+// The sheet is read once to decide whether anything must change and read again
+// right before writing, so appended ids and deleted row indexes are computed from
+// fresh data. Run sync from a single job: this narrows the race, it does not remove it.
 func (w *SheetsWriter) Sync(ctx context.Context, discoveredIDs []string) error {
 	Logf("syncing %d discovered test IDs", len(discoveredIDs))
 
-	result, err := w.client.FetchAll(ctx)
+	// First pass only decides whether there is anything to do.
+	_, _, rowsToDelete, toAdd, err := w.plan(ctx, discoveredIDs)
 	if err != nil {
-		return fmt.Errorf("skipper: sync fetch failed: %w", err)
+		return err
+	}
+	if (len(rowsToDelete) == 0 || !SyncAllowDelete()) && len(toAdd) == 0 {
+		return nil
 	}
 
+	// Another job (matrix shard, parallel workflow) may have changed the sheet since
+	// that read: re-read and recompute before writing.
+	result, testIDIdx, rowsToDelete, toAdd, err := w.plan(ctx, discoveredIDs)
+	if err != nil {
+		return err
+	}
 	primary := result.Primary
 	svc := result.Service
-
-	testIDIdx := indexOf(primary.Header, w.config.testIDColumn())
-	if testIDIdx < 0 {
-		return fmt.Errorf("skipper: column %q not found in sheet %q", w.config.testIDColumn(), primary.SheetName)
-	}
-
-	// Build a map of normalized discovered IDs.
-	discoveredSet := make(map[string]struct{}, len(discoveredIDs))
-	for _, id := range discoveredIDs {
-		discoveredSet[NormalizeTestID(id)] = struct{}{}
-	}
-
-	// Derive the set of file paths "owned" by this sync.
-	// Each valid test ID has the form "{file} > {title parts...}".
-	// We only touch rows belonging to these files so that syncs from
-	// different packages (running as separate test binaries) do not
-	// overwrite each other's rows.
-	ownedFiles := make(map[string]struct{}, len(discoveredIDs))
-	// ownedBases holds the base filename of each owned file so that stale
-	// entries written with bare filenames (e.g. "skipper_test.go" instead of
-	// "ginkgo/skipper_test.go") are also cleaned up during a sync.
-	ownedBases := make(map[string]struct{}, len(discoveredIDs))
-	for _, id := range discoveredIDs {
-		normalized := NormalizeTestID(id)
-		if idx := strings.Index(normalized, " > "); idx >= 0 {
-			file := normalized[:idx]
-			ownedFiles[file] = struct{}{}
-			if i := strings.LastIndex(file, "/"); i >= 0 {
-				ownedBases[file[i+1:]] = struct{}{}
-			} else {
-				ownedBases[file] = struct{}{}
-			}
-		}
-	}
-
-	// Build a map of normalized existing IDs → original test ID.
-	existingMap := make(map[string]string, len(primary.Entries))
-	for _, e := range primary.Entries {
-		existingMap[NormalizeTestID(e.TestID)] = e.TestID
-	}
-
-	rowsToDelete := staleRows(primary.Entries, ownedFiles, ownedBases, discoveredSet)
-
-	// Identify test IDs to add (discovered but not in spreadsheet).
-	var toAdd []string
-	for _, id := range discoveredIDs {
-		if _, ok := existingMap[NormalizeTestID(id)]; !ok {
-			toAdd = append(toAdd, id)
-		}
-	}
 
 	// Delete rows in descending order to avoid index shifting.
 	// Deletion is opt-in: set SKIPPER_SYNC_ALLOW_DELETE=true to enable.
@@ -137,6 +102,76 @@ func (w *SheetsWriter) Sync(ctx context.Context, discoveredIDs []string) error {
 	}
 
 	return nil
+}
+
+func (w *SheetsWriter) fetch(ctx context.Context) (*FetchAllResult, error) {
+	if w.fetchFn != nil {
+		return w.fetchFn(ctx)
+	}
+	return w.client.FetchAll(ctx)
+}
+
+// plan reads the primary sheet and works out which rows to delete (0-based sheet
+// indexes) and which ids to append.
+func (w *SheetsWriter) plan(ctx context.Context, discoveredIDs []string) (*FetchAllResult, int, []int, []string, error) {
+	result, err := w.fetch(ctx)
+	if err != nil {
+		return nil, 0, nil, nil, fmt.Errorf("skipper: sync fetch failed: %w", err)
+	}
+
+	primary := result.Primary
+
+	testIDIdx := indexOf(primary.Header, w.config.testIDColumn())
+	if testIDIdx < 0 {
+		return nil, 0, nil, nil, fmt.Errorf("skipper: column %q not found in sheet %q", w.config.testIDColumn(), primary.SheetName)
+	}
+
+	// Build a map of normalized discovered IDs.
+	discoveredSet := make(map[string]struct{}, len(discoveredIDs))
+	for _, id := range discoveredIDs {
+		discoveredSet[NormalizeTestID(id)] = struct{}{}
+	}
+
+	// Derive the set of file paths "owned" by this sync.
+	// Each valid test ID has the form "{file} > {title parts...}".
+	// We only touch rows belonging to these files so that syncs from
+	// different packages (running as separate test binaries) do not
+	// overwrite each other's rows.
+	ownedFiles := make(map[string]struct{}, len(discoveredIDs))
+	// ownedBases holds the base filename of each owned file so that stale
+	// entries written with bare filenames (e.g. "skipper_test.go" instead of
+	// "ginkgo/skipper_test.go") are also cleaned up during a sync.
+	ownedBases := make(map[string]struct{}, len(discoveredIDs))
+	for _, id := range discoveredIDs {
+		normalized := NormalizeTestID(id)
+		if idx := strings.Index(normalized, " > "); idx >= 0 {
+			file := normalized[:idx]
+			ownedFiles[file] = struct{}{}
+			if i := strings.LastIndex(file, "/"); i >= 0 {
+				ownedBases[file[i+1:]] = struct{}{}
+			} else {
+				ownedBases[file] = struct{}{}
+			}
+		}
+	}
+
+	// Build a map of normalized existing IDs → original test ID.
+	existingMap := make(map[string]string, len(primary.Entries))
+	for _, e := range primary.Entries {
+		existingMap[NormalizeTestID(e.TestID)] = e.TestID
+	}
+
+	rowsToDelete := staleRows(primary.Entries, ownedFiles, ownedBases, discoveredSet)
+
+	// Identify test IDs to add (discovered but not in spreadsheet).
+	var toAdd []string
+	for _, id := range discoveredIDs {
+		if _, ok := existingMap[NormalizeTestID(id)]; !ok {
+			toAdd = append(toAdd, id)
+		}
+	}
+
+	return result, testIDIdx, rowsToDelete, toAdd, nil
 }
 
 // SyncAllowDelete reports whether orphaned rows should be deleted during Sync.
