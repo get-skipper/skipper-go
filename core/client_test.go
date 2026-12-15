@@ -174,3 +174,18 @@ func TestParseEntries_MalformedDateKeepsRowEnabledAndValidRowsApply(t *testing.T
 		t.Errorf("valid row must keep its quarantine, got %v", got[1].DisabledUntil)
 	}
 }
+
+func TestSheetsClientScope(t *testing.T) {
+	t.Setenv("SKIPPER_MODE", "")
+	if got := NewSheetsClient(SkipperConfig{}).scope(); got != sheetsReadonlyScope {
+		t.Errorf("default scope = %q, want readonly", got)
+	}
+	t.Setenv("SKIPPER_MODE", "sync")
+	if got := NewSheetsClient(SkipperConfig{}).scope(); got != sheetsScope {
+		t.Errorf("sync scope = %q, want full", got)
+	}
+	t.Setenv("SKIPPER_MODE", "")
+	if got := NewSheetsWriter(SkipperConfig{}).client.scope(); got != sheetsScope {
+		t.Errorf("writer scope = %q, want full", got)
+	}
+}

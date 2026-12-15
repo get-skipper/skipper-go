@@ -14,7 +14,10 @@ import (
 
 var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
-const sheetsScope = "https://www.googleapis.com/auth/spreadsheets"
+const (
+	sheetsScope         = "https://www.googleapis.com/auth/spreadsheets"
+	sheetsReadonlyScope = "https://www.googleapis.com/auth/spreadsheets.readonly"
+)
 
 // TestEntry represents a single row from the spreadsheet.
 type TestEntry struct {
@@ -42,12 +45,21 @@ type FetchAllResult struct {
 
 // SheetsClient authenticates and fetches data from a Google Spreadsheet.
 type SheetsClient struct {
-	config SkipperConfig
+	config   SkipperConfig
+	writable bool
 }
 
-// NewSheetsClient creates a new SheetsClient.
+// NewSheetsClient creates a new SheetsClient. It requests the write scope only
+// when SKIPPER_MODE=sync; read-only runs only need a Viewer share.
 func NewSheetsClient(config SkipperConfig) *SheetsClient {
-	return &SheetsClient{config: config}
+	return &SheetsClient{config: config, writable: SkipperModeFromEnv() == SkipperModeSync}
+}
+
+func (c *SheetsClient) scope() string {
+	if c.writable {
+		return sheetsScope
+	}
+	return sheetsReadonlyScope
 }
 
 // FetchAll fetches all relevant sheets and returns merged entries.
@@ -58,7 +70,7 @@ func (c *SheetsClient) FetchAll(ctx context.Context) (*FetchAllResult, error) {
 		return nil, err
 	}
 
-	creds, err := google.CredentialsFromJSON(ctx, credJSON, sheetsScope)
+	creds, err := google.CredentialsFromJSON(ctx, credJSON, c.scope())
 	if err != nil {
 		return nil, fmt.Errorf("skipper: invalid credentials: %w", err)
 	}
