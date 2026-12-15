@@ -70,7 +70,7 @@ func (s *SkipperSuite) SetupSuite() {
 		return
 	}
 
-	if s.Config.Credentials == nil {
+	if s.Config.Credentials == nil && os.Getenv("SKIPPER_ACCESS_TOKEN") == "" {
 		return
 	}
 
@@ -120,7 +120,7 @@ func (s *SkipperSuite) TearDownSuite() {
 		return
 	}
 
-	if s.Config.Credentials == nil {
+	if s.Config.Credentials == nil && os.Getenv("SKIPPER_ACCESS_TOKEN") == "" {
 		return
 	}
 

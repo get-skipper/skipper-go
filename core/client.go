@@ -3,10 +3,12 @@ package core
 import (
 	"context"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"time"
 
+	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/option"
 	"google.golang.org/api/sheets/v4"
@@ -62,20 +64,33 @@ func (c *SheetsClient) scope() string {
 	return sheetsReadonlyScope
 }
 
-// FetchAll fetches all relevant sheets and returns merged entries.
-// The returned FetchAllResult.Service can be reused by SheetsWriter.
-func (c *SheetsClient) FetchAll(ctx context.Context) (*FetchAllResult, error) {
+// authOption authenticates with SKIPPER_ACCESS_TOKEN when set (e.g. GitHub OIDC +
+// Workload Identity Federation), which replaces the service-account key; the token
+// carries its own scope. Otherwise it signs in with the configured credentials.
+func (c *SheetsClient) authOption(ctx context.Context) (option.ClientOption, error) {
+	if tok := os.Getenv("SKIPPER_ACCESS_TOKEN"); tok != "" {
+		return option.WithTokenSource(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: tok})), nil
+	}
 	credJSON, err := c.config.Credentials.Resolve()
 	if err != nil {
 		return nil, err
 	}
-
 	creds, err := google.CredentialsFromJSON(ctx, credJSON, c.scope())
 	if err != nil {
 		return nil, fmt.Errorf("skipper: invalid credentials: %w", err)
 	}
+	return option.WithCredentials(creds), nil
+}
 
-	svc, err := sheets.NewService(ctx, option.WithCredentials(creds))
+// FetchAll fetches all relevant sheets and returns merged entries.
+// The returned FetchAllResult.Service can be reused by SheetsWriter.
+func (c *SheetsClient) FetchAll(ctx context.Context) (*FetchAllResult, error) {
+	authOpt, err := c.authOption(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := sheets.NewService(ctx, authOpt)
 	if err != nil {
 		return nil, fmt.Errorf("skipper: cannot create Sheets service: %w", err)
 	}
