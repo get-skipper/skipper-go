@@ -16,16 +16,20 @@ var DiskCacheFile = ".skipper-cache.json"
 
 // diskCacheEntry is the JSON structure persisted to DiskCacheFile.
 type diskCacheEntry struct {
+	// Key identifies the configuration that produced Data (see SkipperConfig.CacheKey).
+	// Files without a key (older versions) never match.
+	Key       string          `json:"key,omitempty"`
 	WrittenAt time.Time       `json:"written_at"`
 	Data      json.RawMessage `json:"data"`
 }
 
-// WriteDiskCache serialises resolver data together with a timestamp and writes
+// WriteDiskCache serialises resolver data together with key and a timestamp and writes
 // it to DiskCacheFile. The file is only readable by the current user (0o600).
 // HTML escaping is disabled so that test-ID separators (e.g. " > ") are stored
 // verbatim rather than being encoded as "\u003e".
-func WriteDiskCache(data []byte) error {
+func WriteDiskCache(key string, data []byte) error {
 	entry := diskCacheEntry{
+		Key:       key,
 		WrittenAt: time.Now().UTC(),
 		Data:      json.RawMessage(data),
 	}
@@ -43,9 +47,10 @@ func WriteDiskCache(data []byte) error {
 }
 
 // LoadDiskCache reads DiskCacheFile and returns the resolver data if the cache
-// was written within ttl. Returns an error if the file is missing, unreadable,
-// malformed, or expired.
-func LoadDiskCache(ttl time.Duration) ([]byte, error) {
+// was written for key within ttl. Returns an error if the file is missing,
+// unreadable, malformed, expired, or written for another key (including old
+// files without one).
+func LoadDiskCache(key string, ttl time.Duration) ([]byte, error) {
 	b, err := os.ReadFile(DiskCacheFile)
 	if err != nil {
 		return nil, fmt.Errorf("skipper: cannot read disk cache: %w", err)
@@ -53,6 +58,9 @@ func LoadDiskCache(ttl time.Duration) ([]byte, error) {
 	var entry diskCacheEntry
 	if err := json.Unmarshal(b, &entry); err != nil {
 		return nil, fmt.Errorf("skipper: malformed disk cache: %w", err)
+	}
+	if entry.Key != key {
+		return nil, fmt.Errorf("skipper: disk cache belongs to another spreadsheet/sheet configuration")
 	}
 	if time.Since(entry.WrittenAt) > ttl {
 		return nil, fmt.Errorf("skipper: disk cache expired (age %s > ttl %s)", time.Since(entry.WrittenAt).Round(time.Second), ttl)

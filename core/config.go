@@ -1,5 +1,7 @@
 package core
 
+import "encoding/json"
+
 // SkipperConfig holds the complete configuration for a Skipper resolver.
 type SkipperConfig struct {
 	SpreadsheetID       string
@@ -22,4 +24,11 @@ func (c *SkipperConfig) disabledUntilColumn() string {
 		return "disabledUntil"
 	}
 	return c.DisabledUntilColumn
+}
+
+// CacheKey identifies the data source (spreadsheet, sheet, reference sheets) so
+// the on-disk cache is never read for a different configuration.
+func (c *SkipperConfig) CacheKey() string {
+	b, _ := json.Marshal([]any{c.SpreadsheetID, c.SheetName, c.ReferenceSheets})
+	return string(b)
 }

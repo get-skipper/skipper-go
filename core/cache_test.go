@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -144,11 +145,11 @@ func TestWriteAndLoadDiskCache_RoundTrip(t *testing.T) {
 	t.Cleanup(func() { DiskCacheFile = origFile })
 
 	payload := []byte(`{"some/test.go > testfoo":null}`)
-	if err := WriteDiskCache(payload); err != nil {
+	if err := WriteDiskCache("k", payload); err != nil {
 		t.Fatalf("WriteDiskCache: %v", err)
 	}
 
-	got, err := LoadDiskCache(300 * time.Second)
+	got, err := LoadDiskCache("k", 300*time.Second)
 	if err != nil {
 		t.Fatalf("LoadDiskCache: %v", err)
 	}
@@ -163,7 +164,7 @@ func TestLoadDiskCache_MissingFile(t *testing.T) {
 	DiskCacheFile = filepath.Join(dir, "nonexistent.json")
 	t.Cleanup(func() { DiskCacheFile = origFile })
 
-	if _, err := LoadDiskCache(300 * time.Second); err == nil {
+	if _, err := LoadDiskCache("k", 300*time.Second); err == nil {
 		t.Error("expected error for missing disk cache file")
 	}
 }
@@ -180,7 +181,7 @@ func TestLoadDiskCache_ExpiredCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadDiskCache(300 * time.Second); err == nil {
+	if _, err := LoadDiskCache("k", 300*time.Second); err == nil {
 		t.Error("expected error for expired disk cache")
 	}
 }
@@ -195,8 +196,46 @@ func TestLoadDiskCache_MalformedJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadDiskCache(300 * time.Second); err == nil {
+	if _, err := LoadDiskCache("k", 300*time.Second); err == nil {
 		t.Error("expected error for malformed disk cache JSON")
+	}
+}
+
+func TestLoadDiskCache_OtherKeyOrNoKeyIsAMiss(t *testing.T) {
+	dir := t.TempDir()
+	origFile := DiskCacheFile
+	DiskCacheFile = filepath.Join(dir, ".skipper-cache.json")
+	t.Cleanup(func() { DiskCacheFile = origFile })
+
+	if err := WriteDiskCache("sheet-A", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadDiskCache("sheet-A", 300*time.Second); err != nil {
+		t.Fatalf("same key must hit: %v", err)
+	}
+	if _, err := LoadDiskCache("sheet-B", 300*time.Second); err == nil {
+		t.Error("cache written for sheet A must not be used for sheet B")
+	}
+
+	old := fmt.Sprintf(`{"written_at":%q,"data":{}}`, time.Now().UTC().Format(time.RFC3339))
+	if err := os.WriteFile(DiskCacheFile, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadDiskCache("sheet-A", 300*time.Second); err == nil {
+		t.Error("old cache file without a key must be a miss")
+	}
+}
+
+func TestCacheKey_DiffersByConfig(t *testing.T) {
+	base := SkipperConfig{SpreadsheetID: "id"}
+	for name, other := range map[string]SkipperConfig{
+		"sheet":       {SpreadsheetID: "id", SheetName: "B"},
+		"spreadsheet": {SpreadsheetID: "other"},
+		"reference":   {SpreadsheetID: "id", ReferenceSheets: []string{"shared"}},
+	} {
+		if base.CacheKey() == other.CacheKey() {
+			t.Errorf("%s: keys must differ", name)
+		}
 	}
 }
 
