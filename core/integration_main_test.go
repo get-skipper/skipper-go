@@ -101,6 +101,9 @@ func resolveIntegrationCreds() Credentials {
 	if b64 := os.Getenv("GOOGLE_CREDS_B64"); b64 != "" {
 		return Base64Credentials{Encoded: b64}
 	}
+	if os.Getenv("SKIPPER_ACCESS_TOKEN") != "" {
+		return Base64Credentials{} // keyless: the client uses the token
+	}
 	if _, err := os.Stat("service-account-skipper-bot.json"); err == nil {
 		return FileCredentials{Path: "service-account-skipper-bot.json"}
 	}

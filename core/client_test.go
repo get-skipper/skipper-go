@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -187,5 +188,20 @@ func TestSheetsClientScope(t *testing.T) {
 	t.Setenv("SKIPPER_MODE", "")
 	if got := NewSheetsWriter(SkipperConfig{}).client.scope(); got != sheetsScope {
 		t.Errorf("writer scope = %q, want full", got)
+	}
+}
+
+func TestAuthOptionUsesAccessToken(t *testing.T) {
+	t.Setenv("SKIPPER_ACCESS_TOKEN", "tok")
+	// No credentials configured: the token alone must be enough.
+	c := NewSheetsClient(SkipperConfig{})
+	if _, err := c.authOption(context.Background()); err != nil {
+		t.Fatalf("authOption with token: %v", err)
+	}
+
+	t.Setenv("SKIPPER_ACCESS_TOKEN", "")
+	c = NewSheetsClient(SkipperConfig{Credentials: Base64Credentials{Encoded: "!!!"}})
+	if _, err := c.authOption(context.Background()); err == nil {
+		t.Fatal("authOption without token must resolve the configured credentials")
 	}
 }

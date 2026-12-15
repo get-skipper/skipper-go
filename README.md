@@ -214,6 +214,33 @@ var _ = Describe("Auth", func() {
 
 In sync mode, new tests are added to the spreadsheet. Deletion of orphaned rows requires `SKIPPER_SYNC_ALLOW_DELETE=true`. Run `sync` from a single job: parallel jobs (matrix shards) can still race on the sheet, although Skipper re-reads it right before writing.
 
+### Keyless CI (Workload Identity Federation)
+
+A service-account key is a long-lived credential. In GitHub Actions you can avoid storing one: set up
+[Workload Identity Federation](https://github.com/google-github-actions/auth#preferred-direct-workload-identity-federation),
+let the service account be impersonated, and pass a short-lived token in `SKIPPER_ACCESS_TOKEN`.
+When it is set it replaces the key (the `Credentials` field is not read; `testify` treats the token as
+configured credentials).
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+steps:
+  - id: auth
+    uses: google-github-actions/auth@v2
+    with:
+      workload_identity_provider: projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+      service_account: <name>@<project>.iam.gserviceaccount.com
+      token_format: access_token
+      # .../auth/spreadsheets.readonly is enough for read-only runs
+      access_token_scopes: https://www.googleapis.com/auth/spreadsheets
+  - run: go test ./...
+    env:
+      SKIPPER_SPREADSHEET_ID: ${{ secrets.SKIPPER_SPREADSHEET_ID }}
+      SKIPPER_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+```
+
 ---
 
 ## Environment variables
@@ -221,6 +248,7 @@ In sync mode, new tests are added to the spreadsheet. Deletion of orphaned rows 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SKIPPER_MODE` | `read-only` | Set to `sync` to enable sync mode |
+| `SKIPPER_ACCESS_TOKEN` | — | A pre-issued OAuth access token (e.g. from Workload Identity Federation). When set it replaces the service-account `Credentials` |
 | `SKIPPER_DEBUG` | — | Any non-empty value enables verbose debug logging |
 | `SKIPPER_FAIL_OPEN` | `true` | When `true`, `Initialize` returns `nil` instead of an error if the API is unreachable and no usable disk cache exists, so all tests are allowed to run rather than blocking CI/CD |
 | `SKIPPER_CACHE_TTL` | `300` | Seconds to keep the on-disk cache (`.skipper-cache.json`) as a fallback when the API is unavailable. Set to `0` to disable caching |

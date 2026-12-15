@@ -48,6 +48,9 @@ func resolveCredentials() core.Credentials {
 	if b64 := os.Getenv("GOOGLE_CREDS_B64"); b64 != "" {
 		return core.Base64Credentials{Encoded: b64}
 	}
+	if os.Getenv("SKIPPER_ACCESS_TOKEN") != "" {
+		return core.Base64Credentials{} // keyless: the client uses the token
+	}
 	for _, path := range []string{
 		"../service-account-skipper-bot.json",
 		"service-account-skipper-bot.json",
