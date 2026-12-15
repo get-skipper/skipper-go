@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.5] – 2026-12-15
+
+### Security
+
+- **Read-only runs request the `spreadsheets.readonly` scope**: the full
+  `spreadsheets` scope is requested only when `SKIPPER_MODE=sync` (and always by
+  `SheetsWriter`). A Viewer share is enough for read-only mode (#7).
+
 ## [1.3.4] – 2026-12-15
 
 ### Fixed
