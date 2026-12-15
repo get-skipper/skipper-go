@@ -157,3 +157,20 @@ func TestMoreRestrictive(t *testing.T) {
 		t.Error("later candidate should be more restrictive than earlier current")
 	}
 }
+
+func TestParseEntries_MalformedDateKeepsRowEnabledAndValidRowsApply(t *testing.T) {
+	rows := [][]any{
+		{"a.go > bad", "not-a-date"},
+		{"a.go > good", "2099-12-31"},
+	}
+	got := parseEntries("Sheet1", rows, 0, 1, -1)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(got))
+	}
+	if got[0].DisabledUntil != nil {
+		t.Errorf("bad row must be enabled (nil), got %v", got[0].DisabledUntil)
+	}
+	if got[1].DisabledUntil == nil || got[1].DisabledUntil.Format("2006-01-02") != "2100-01-01" {
+		t.Errorf("valid row must keep its quarantine, got %v", got[1].DisabledUntil)
+	}
+}
