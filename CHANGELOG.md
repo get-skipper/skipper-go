@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] – 2026-12-15
+
+### Added
+
+- **`SKIPPER_ACCESS_TOKEN`**: a pre-issued OAuth access token (e.g. from GitHub OIDC +
+  Workload Identity Federation) replaces the service-account key, so CI needs no stored
+  credential. `testify` treats it as configured credentials. See the README.
+
 ## [1.3.5] – 2026-12-15
 
 ### Security
