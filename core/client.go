@@ -131,8 +131,22 @@ func (c *SheetsClient) fetchSheet(
 
 	sheetID := sheetIDByName(spreadsheet, sheetName)
 
+	entries := parseEntries(sheetName, resp.Values[1:], testIDIdx, disabledUntilIdx, notesIdx)
+
+	return SheetFetchResult{
+		SheetName: sheetName,
+		SheetID:   sheetID,
+		Header:    header,
+		Entries:   entries,
+	}, nil
+}
+
+// parseEntries turns the data rows (header excluded) of a sheet into entries.
+// A row with a malformed disabledUntil is kept as enabled and reported with an
+// always-printed warning, so one bad cell cannot disable the whole skip list.
+func parseEntries(sheetName string, rows [][]any, testIDIdx, disabledUntilIdx, notesIdx int) []TestEntry {
 	var entries []TestEntry
-	for i, row := range resp.Values[1:] {
+	for i, row := range rows {
 		rowNum := i + 2 // row 1 is the header; data rows start at 2
 		if testIDIdx >= len(row) {
 			continue
@@ -147,9 +161,12 @@ func (c *SheetsClient) fetchSheet(
 			if raw := cellString(row, disabledUntilIdx); raw != "" {
 				t, err := parseDisabledUntil(raw, rowNum)
 				if err != nil {
-					return SheetFetchResult{}, err
+					// Keep the row as enabled (so sync does not re-add it) and never
+					// let one bad cell poison the whole load.
+					Alert(fmt.Sprintf("sheet %q: %v; the test %q is not quarantined", sheetName, err, testID))
+				} else {
+					disabledUntil = &t
 				}
-				disabledUntil = &t
 			}
 		}
 
@@ -165,13 +182,7 @@ func (c *SheetsClient) fetchSheet(
 			Row:           i + 1,
 		})
 	}
-
-	return SheetFetchResult{
-		SheetName: sheetName,
-		SheetID:   sheetID,
-		Header:    header,
-		Entries:   entries,
-	}, nil
+	return entries
 }
 
 // mergeEntries merges new entries into the existing map using the most-restrictive

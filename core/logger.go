@@ -26,6 +26,12 @@ func Warn(msg string) {
 	}
 }
 
+// Alert prints a warning unconditionally (not gated by SKIPPER_DEBUG). Use it for
+// events that change which tests run.
+func Alert(msg string) {
+	log.Println("[skipper] WARN:", msg)
+}
+
 func isDebugEnabled() bool {
 	return os.Getenv("SKIPPER_DEBUG") != ""
 }
