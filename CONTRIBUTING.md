@@ -6,7 +6,7 @@ Thank you for your interest in contributing!
 
 ## Requirements
 
-- Go 1.21+
+- Go 1.25+
 - A Google Cloud service account (for integration testing against a real spreadsheet)
 
 ## Setup
