@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] – 2026-12-23
+
+### Security
+
+- Updated `go.opentelemetry.io/otel` to fix the remaining Dependabot advisory,
+  and refreshed the other dependencies.
+
+### Changed
+
+- **Minimum Go version is now 1.26.**
+
 ## [1.5.0] – 2026-12-23
 
 ### Security
