@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] – 2026-12-23
+
+### Security
+
+- Updated `golang.org/x/crypto`, `golang.org/x/net`, `golang.org/x/oauth2` and
+  `google.golang.org/grpc` to releases that fix the open Dependabot advisories.
+
+### Changed
+
+- **Minimum Go version is now 1.25** (required by the fixed dependencies).
+
 ## [1.4.0] – 2026-12-15
 
 ### Added
