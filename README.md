@@ -243,6 +243,19 @@ steps:
 
 ---
 
+## Quarantine report
+
+`skipper-report.json` includes where the skip list came from (`source`: `api`, `cache` or
+`fail-open`), the disabled tests (`tests`), those that run again from today (`expired_today`) and,
+when `SKIPPER_STALE_DAYS` is set, those expired longer than that (`stale`). Parallel workers that
+rehydrate a resolver do not know the source.
+
+Optional spreadsheet columns `owner`, `issue` and `reason` are listed per test; rename them with
+`OwnerColumn`, `IssueColumn` and `ReasonColumn` in `SkipperConfig`.
+
+`SKIPPER_MAX_QUARANTINE_DAYS` warns when a date is further away than that many days; with
+`SKIPPER_MAX_QUARANTINE_FAIL=true` `Initialize` returns an error instead. Both are off by default.
+
 ## Credential variables
 
 Every Skipper port and [`doctor`](https://github.com/get-skipper/doctor) use the same names. Some integrations read them on their own; where configuration is written in code, pass these variables to it.
