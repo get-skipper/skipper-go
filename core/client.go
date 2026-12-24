@@ -95,7 +95,9 @@ func (c *SheetsClient) FetchAll(ctx context.Context) (*FetchAllResult, error) {
 		return nil, fmt.Errorf("skipper: cannot create Sheets service: %w", err)
 	}
 
-	spreadsheet, err := svc.Spreadsheets.Get(c.config.SpreadsheetID).Context(ctx).Do()
+	spreadsheet, err := retryRead(ctx, func() (*sheets.Spreadsheet, error) {
+		return svc.Spreadsheets.Get(c.config.SpreadsheetID).Context(ctx).Do()
+	})
 	if err != nil {
 		return nil, fmt.Errorf("skipper: cannot fetch spreadsheet: %w", err)
 	}
@@ -135,10 +137,9 @@ func (c *SheetsClient) fetchSheet(
 	sheetName string,
 	spreadsheet *sheets.Spreadsheet,
 ) (SheetFetchResult, error) {
-	resp, err := svc.Spreadsheets.Values.
-		Get(c.config.SpreadsheetID, sheetName).
-		Context(ctx).
-		Do()
+	resp, err := retryRead(ctx, func() (*sheets.ValueRange, error) {
+		return svc.Spreadsheets.Values.Get(c.config.SpreadsheetID, sheetName).Context(ctx).Do()
+	})
 	if err != nil {
 		return SheetFetchResult{}, err
 	}
