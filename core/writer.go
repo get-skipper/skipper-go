@@ -155,9 +155,10 @@ func (w *SheetsWriter) plan(ctx context.Context, discoveredIDs []string) (*Fetch
 		}
 	}
 
-	// Build a map of normalized existing IDs → original test ID.
-	existingMap := make(map[string]string, len(primary.Entries))
-	for _, e := range primary.Entries {
+	// Build a map of normalized existing IDs → original test ID. Entries includes the
+	// reference sheets: an id listed there must not be appended to the primary one.
+	existingMap := make(map[string]string, len(result.Entries))
+	for _, e := range append(append([]TestEntry{}, primary.Entries...), result.Entries...) {
 		existingMap[NormalizeTestID(e.TestID)] = e.TestID
 	}
 
