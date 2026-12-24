@@ -77,7 +77,7 @@ Three formats are accepted:
 | Format | Type | Use case |
 |--------|------|----------|
 | File path | `core.FileCredentials{Path: "./service-account.json"}` | Local development |
-| Base64 string | `core.Base64Credentials{Encoded: os.Getenv("GOOGLE_CREDS")}` | CI/CD env vars |
+| Base64 string | `core.Base64Credentials{Encoded: os.Getenv("GOOGLE_CREDS_B64")}` | CI/CD env vars |
 | Inline struct | `core.ServiceAccountCredentials{...}` | Programmatic use |
 
 ---
@@ -242,6 +242,18 @@ steps:
 ```
 
 ---
+
+## Credential variables
+
+Every Skipper port and [`doctor`](https://github.com/get-skipper/doctor) use the same names. Some integrations read them on their own; where configuration is written in code, pass these variables to it.
+
+| Variable | Value |
+|---|---|
+| `SKIPPER_SPREADSHEET_ID` | Spreadsheet ID |
+| `SKIPPER_CREDENTIALS_FILE` | Path to the service-account JSON file (local development) |
+| `GOOGLE_CREDS_B64` | Base64-encoded service-account JSON (CI secrets) |
+| `SKIPPER_ACCESS_TOKEN` | Pre-issued OAuth access token; replaces the service-account key |
+| `SKIPPER_SHEET_NAME` | Sheet tab name |
 
 ## Environment variables
 
