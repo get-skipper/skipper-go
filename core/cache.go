@@ -21,6 +21,7 @@ type diskCacheEntry struct {
 	Key       string          `json:"key,omitempty"`
 	WrittenAt time.Time       `json:"written_at"`
 	Data      json.RawMessage `json:"data"`
+	Details   map[string]Metadata `json:"details,omitempty"`
 }
 
 // WriteDiskCache serialises resolver data together with key and a timestamp and writes
@@ -28,7 +29,12 @@ type diskCacheEntry struct {
 // HTML escaping is disabled so that test-ID separators (e.g. " > ") are stored
 // verbatim rather than being encoded as "\u003e".
 func WriteDiskCache(key string, data []byte) error {
+	return writeDiskCache(key, data, nil)
+}
+
+func writeDiskCache(key string, data []byte, details map[string]Metadata) error {
 	entry := diskCacheEntry{
+		Details:   details,
 		Key:       key,
 		WrittenAt: time.Now().UTC(),
 		Data:      json.RawMessage(data),
@@ -51,21 +57,27 @@ func WriteDiskCache(key string, data []byte) error {
 // unreadable, malformed, expired, or written for another key (including old
 // files without one).
 func LoadDiskCache(key string, ttl time.Duration) ([]byte, error) {
+	entry, err := loadDiskCache(key, ttl)
+	return entry.Data, err
+}
+
+func loadDiskCache(key string, ttl time.Duration) (diskCacheEntry, error) {
+	var none diskCacheEntry
 	b, err := os.ReadFile(DiskCacheFile)
 	if err != nil {
-		return nil, fmt.Errorf("skipper: cannot read disk cache: %w", err)
+		return none, fmt.Errorf("skipper: cannot read disk cache: %w", err)
 	}
 	var entry diskCacheEntry
 	if err := json.Unmarshal(b, &entry); err != nil {
-		return nil, fmt.Errorf("skipper: malformed disk cache: %w", err)
+		return none, fmt.Errorf("skipper: malformed disk cache: %w", err)
 	}
 	if entry.Key != key {
-		return nil, fmt.Errorf("skipper: disk cache belongs to another spreadsheet/sheet configuration")
+		return none, fmt.Errorf("skipper: disk cache belongs to another spreadsheet/sheet configuration")
 	}
 	if time.Since(entry.WrittenAt) > ttl {
-		return nil, fmt.Errorf("skipper: disk cache expired (age %s > ttl %s)", time.Since(entry.WrittenAt).Round(time.Second), ttl)
+		return none, fmt.Errorf("skipper: disk cache expired (age %s > ttl %s)", time.Since(entry.WrittenAt).Round(time.Second), ttl)
 	}
-	return entry.Data, nil
+	return entry, nil
 }
 
 // CacheManager manages the temporary directory used to share resolver state

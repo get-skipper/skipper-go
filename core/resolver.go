@@ -18,6 +18,16 @@ type SkipperResolver struct {
 	// cache maps normalized test IDs to their disabledUntil date.
 	// A nil value means the test has no date and is enabled.
 	cache map[string]*time.Time
+	// source and details describe the last Initialize; both are empty in a
+	// resolver rehydrated with FromMarshaledCache.
+	source  string
+	details map[string]Metadata
+}
+
+// Source reports where the skip list came from: SourceAPI, SourceCache,
+// SourceFailOpen, or "" when unknown.
+func (r *SkipperResolver) Source() string {
+	return r.source
 }
 
 // NewSkipperResolver creates a new resolver. Call Initialize before use.
@@ -50,12 +60,12 @@ func (r *SkipperResolver) Initialize(ctx context.Context) error {
 	if err != nil {
 		// API unavailable — try the on-disk TTL cache first.
 		if ttl := CacheTTL(); ttl > 0 {
-			if data, cerr := LoadDiskCache(r.config.CacheKey(), ttl); cerr == nil {
-				restored, rerr := FromMarshaledCache(data)
+			if entry, cerr := loadDiskCache(r.config.CacheKey(), ttl); cerr == nil {
+				restored, rerr := FromMarshaledCache(entry.Data)
 				if rerr == nil {
-					r.cache = restored.cache
+					r.cache, r.details, r.source = restored.cache, entry.Details, SourceCache
 					Logf("API unavailable; loaded resolver cache from disk: %v", err)
-					return nil
+					return checkMaxQuarantine(r.cache, time.Now())
 				}
 				Warn(fmt.Sprintf("disk cache unreadable: %v", rerr))
 			}
@@ -64,14 +74,19 @@ func (r *SkipperResolver) Initialize(ctx context.Context) error {
 		// No usable cache — honour SKIPPER_FAIL_OPEN (default: true).
 		if FailOpen() {
 			Warn(fmt.Sprintf("skipper: initialize failed, running in fail-open mode (all tests enabled): %v", err))
+			r.source = SourceFailOpen
 			return nil
 		}
 		return fmt.Errorf("skipper: initialize failed: %w", err)
 	}
 
+	r.source, r.details = SourceAPI, map[string]Metadata{}
 	for _, entry := range result.Entries {
 		nid := NormalizeTestID(entry.TestID)
 		r.cache[nid] = entry.DisabledUntil
+		if entry.Metadata != (Metadata{}) {
+			r.details[nid] = entry.Metadata
+		}
 	}
 
 	Logf("loaded %d test entries from spreadsheet", len(r.cache))
@@ -80,7 +95,7 @@ func (r *SkipperResolver) Initialize(ctx context.Context) error {
 	if ttl := CacheTTL(); ttl > 0 {
 		data, merr := r.MarshalCache()
 		if merr == nil {
-			if werr := WriteDiskCache(r.config.CacheKey(), data); werr != nil {
+			if werr := writeDiskCache(r.config.CacheKey(), data, r.details); werr != nil {
 				Warn(fmt.Sprintf("could not write disk cache: %v", werr))
 			} else {
 				Logf("wrote disk cache to %s (TTL %s)", DiskCacheFile, ttl)
@@ -88,7 +103,7 @@ func (r *SkipperResolver) Initialize(ctx context.Context) error {
 		}
 	}
 
-	return nil
+	return checkMaxQuarantine(r.cache, time.Now())
 }
 
 // FailOpen returns the value of SKIPPER_FAIL_OPEN (default: true).

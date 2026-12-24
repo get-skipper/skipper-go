@@ -27,6 +27,7 @@ type TestEntry struct {
 	DisabledUntil *time.Time // nil means no date → test is enabled
 	Notes         string
 	Row           int // 0-based sheet row index (header is row 0)
+	Metadata
 }
 
 // SheetFetchResult holds the parsed data from a single sheet.
@@ -160,6 +161,7 @@ func (c *SheetsClient) fetchSheet(
 	sheetID := sheetIDByName(spreadsheet, sheetName)
 
 	entries := parseEntries(sheetName, resp.Values[1:], testIDIdx, disabledUntilIdx, notesIdx)
+	addMetadata(entries, header, resp.Values, c.config)
 
 	return SheetFetchResult{
 		SheetName: sheetName,
@@ -213,6 +215,33 @@ func parseEntries(sheetName string, rows [][]any, testIDIdx, disabledUntilIdx, n
 	return entries
 }
 
+// addMetadata fills the optional owner, issue and reason columns.
+func addMetadata(entries []TestEntry, header []string, rows [][]any, config SkipperConfig) {
+	trimmed := make([]string, len(header))
+	for i, h := range header {
+		trimmed[i] = strings.TrimSpace(h)
+	}
+	column := func(name, fallback string) int {
+		if name == "" {
+			name = fallback
+		}
+		return indexOf(trimmed, name)
+	}
+	owner := column(config.OwnerColumn, "owner")
+	issue := column(config.IssueColumn, "issue")
+	reason := column(config.ReasonColumn, "reason")
+	for i := range entries {
+		row := rows[entries[i].Row]
+		value := func(idx int) string {
+			if idx < 0 || idx >= len(row) || row[idx] == nil {
+				return ""
+			}
+			return strings.TrimSpace(cellString(row, idx))
+		}
+		entries[i].Metadata = Metadata{value(owner), value(issue), value(reason)}
+	}
+}
+
 // mergeEntries merges new entries into the existing map using the most-restrictive
 // (latest future) DisabledUntil date when the same test ID appears in multiple sheets.
 func mergeEntries(existing []TestEntry, incoming []TestEntry) []TestEntry {
@@ -232,6 +261,7 @@ func mergeEntries(existing []TestEntry, incoming []TestEntry) []TestEntry {
 			incoming := e.DisabledUntil
 			if moreRestrictive(incoming, existing) {
 				result[i].DisabledUntil = incoming
+				result[i].Metadata = e.Metadata // the description follows the winning date
 			}
 		} else {
 			idx[nid] = len(result)

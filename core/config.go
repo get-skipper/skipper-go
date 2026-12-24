@@ -10,6 +10,9 @@ type SkipperConfig struct {
 	ReferenceSheets     []string // read-only sheets merged into the resolver cache
 	TestIDColumn        string   // default: "testId"
 	DisabledUntilColumn string   // default: "disabledUntil"
+	OwnerColumn         string   // optional column, default: "owner"
+	IssueColumn         string   // optional column, default: "issue"
+	ReasonColumn        string   // optional column, default: "reason"
 }
 
 func (c *SkipperConfig) testIDColumn() string {
