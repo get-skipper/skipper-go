@@ -2,7 +2,7 @@ module github.com/get-skipper/skipper-go/testing
 
 go 1.26.0
 
-require github.com/get-skipper/skipper-go/core v1.6.0
+require github.com/get-skipper/skipper-go/core v1.7.0
 
 require (
 	cloud.google.com/go/auth v0.24.8 // indirect

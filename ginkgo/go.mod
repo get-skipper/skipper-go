@@ -3,7 +3,7 @@ module github.com/get-skipper/skipper-go/ginkgo
 go 1.26.0
 
 require (
-	github.com/get-skipper/skipper-go/core v1.6.0
+	github.com/get-skipper/skipper-go/core v1.7.0
 	github.com/onsi/ginkgo/v2 v2.19.0
 	github.com/onsi/gomega v1.34.0
 )

@@ -3,7 +3,7 @@ module github.com/get-skipper/skipper-go/testify
 go 1.26.0
 
 require (
-	github.com/get-skipper/skipper-go/core v1.6.0
+	github.com/get-skipper/skipper-go/core v1.7.0
 	github.com/stretchr/testify v1.12.1
 )
 
